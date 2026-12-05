@@ -84,6 +84,7 @@ describe('server API', () => {
     expect(expectedPrompt).toContain('Year 1');
     expect(expectedPrompt).toContain('Year 5');
     expect(expectedPrompt).toContain('6 seconds per year');
+    expect(expectedPrompt).toContain('Never show the word "Stage"');
     expect(expectedPrompt).toContain('50/50');
 
     expect(expectedPrompt).toContain('Software Engineer');

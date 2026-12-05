@@ -1,6 +1,6 @@
 import type { PathId } from '../../shared/types.js';
 
-const DB_NAME = 'oyster-career-videos-v3';
+const DB_NAME = 'oyster-career-videos-v5';
 const DB_VERSION = 1;
 const STORE_NAME = 'videos';
 

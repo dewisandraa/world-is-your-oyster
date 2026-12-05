@@ -71,7 +71,7 @@ export function PondVideoPlayer({ src, title }: PondVideoPlayerProps) {
           loop
           playsInline
           preload="auto"
-          aria-label={`Hand-drawn animation for ${title}`}
+          aria-label={`Five-year hand-drawn animation for ${title}`}
         />
       </div>
     </div>

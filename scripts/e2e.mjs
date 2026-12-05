@@ -6,7 +6,7 @@ import { chromium } from 'playwright-core';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PROJECT_ROOT = path.resolve(__dirname, '..');
-const PORT = Number(process.env.E2E_PORT) || 3058;
+const PORT = Number(process.env.E2E_PORT) || 3060;
 const BASE_URL = `http://127.0.0.1:${PORT}`;
 
 function findChromeExecutable() {
@@ -59,120 +59,97 @@ async function main() {
     });
 
     const page = await browser.newPage({
-      viewport: { width: 1360, height: 920 },
+      viewport: { width: 1440, height: 960 },
     });
 
-    const videoRequests = [];
-    page.on('request', (req) => {
-      if (req.url().includes('/api/videos') && req.method() === 'POST') {
-        try {
-          videoRequests.push(JSON.parse(req.postData() || '{}'));
-        } catch {
-          // ignore
-        }
-      }
+    // Serve existing clips immediately so we preview the player without regenerating videos
+    await page.route('**/api/videos', async (route) => {
+      const body = JSON.parse(route.request().postData() || '{}');
+      await route.fulfill({
+        status: 202,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          operationName: `interaction:existing_${body.pathId}`,
+          status: 'painting',
+        }),
+      });
+    });
+
+    await page.route('**/api/videos/status*', async (route) => {
+      const url = new URL(route.request().url());
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          operationName: url.searchParams.get('operationName'),
+          status: 'ready',
+        }),
+      });
+    });
+
+    await page.route('**/api/videos/content*', async (route) => {
+      const url = new URL(route.request().url());
+      const op = url.searchParams.get('operationName') || '';
+      const pathId = op.split('_').pop() || 'expected';
+      const demoRes = await fetch(`${BASE_URL}/api/demo-videos/${pathId}`);
+      const buf = Buffer.from(await demoRes.arrayBuffer());
+      await route.fulfill({
+        status: 200,
+        contentType: 'video/mp4',
+        body: buf,
+      });
     });
 
     await page.goto(BASE_URL, { waitUntil: 'networkidle' });
 
-    // 1. Reveal Software Engineer, Data Science, Art
-    console.log('[e2e] Submitting Software Engineer / Data Science / Art...');
-    const [pathsRes1] = await Promise.all([
+    const [pathsRes] = await Promise.all([
       page.waitForResponse((res) => res.url().includes('/api/paths')),
       page.getByRole('button', { name: 'Reveal my three lives' }).click(),
     ]);
-    const payload1 = await pathsRes1.json();
-    console.log('[e2e] Round 1 Wild Card path:', {
-      title: payload1.paths[2].title,
-      videoPrompt: payload1.paths[2].videoPrompt,
-    });
+    if (!pathsRes.ok()) {
+      throw new Error(`POST /api/paths failed: ${pathsRes.status()}`);
+    }
 
-    // Wait for all 3 Omni videos to finish rendering
-    console.log('[e2e] Waiting for all 3 Omni clips (Software Engineer, Data Science, Art)...');
     await page.waitForFunction(
       () => document.querySelectorAll('[data-path-id] video').length === 3,
       undefined,
-      { timeout: 180000 },
+      { timeout: 15000 },
     );
 
-    const artVideoSrc = await page
-      .locator('[data-path-id="wildcard"] video')
-      .getAttribute('src');
-    const mainVideoSrc = await page
-      .locator('[data-path-id="expected"] video')
-      .getAttribute('src');
-    const altVideoSrc = await page
-      .locator('[data-path-id="alternative"] video')
-      .getAttribute('src');
+    await page.waitForTimeout(1200);
 
-    const artAutoplayInfo = await page
-      .locator('[data-path-id="wildcard"] video')
-      .evaluate((el) => ({
-        muted: el.muted,
-        loop: el.loop,
-        autoplay: el.autoplay,
-        duration: el.duration,
-        videoWidth: el.videoWidth,
-        videoHeight: el.videoHeight,
-      }));
-    console.log('[e2e] Round 1 Art clip ready:', artAutoplayInfo);
-    console.log(
-      '[e2e] Round 1 video requests:',
-      videoRequests.map((r) => ({ pathId: r.pathId, career: r.career })),
+    const cardsReport = await page.evaluate(() =>
+      ['expected', 'alternative', 'wildcard'].map((id) => {
+        const frame = document.querySelector(
+          `[data-path-id="${id}"] .pond-video-frame`,
+        );
+        const video = frame?.querySelector('video');
+        return {
+          pathId: id,
+          overlayChildren: frame ? frame.children.length - 1 : -1,
+          yearBadges: document.querySelectorAll(
+            `[data-path-id="${id}"] .video-year-badge`,
+          ).length,
+          muted: video?.muted,
+          loop: video?.loop,
+          autoplay: video?.autoplay,
+          currentTime: video ? Number(video.currentTime.toFixed(2)) : 0,
+        };
+      }),
     );
 
-    // 2. Change Art -> Baker and resubmit
-    console.log('[e2e] Changing Art -> Baker and resubmitting...');
-    await page.locator('#path-input-wildcard').fill('Baker');
+    console.log('[e2e] Previewed all 3 video players:', cardsReport);
 
-    const [pathsRes2] = await Promise.all([
-      page.waitForResponse((res) => res.url().includes('/api/paths')),
-      page.getByRole('button', { name: 'Reveal my three lives' }).click(),
-    ]);
-    const payload2 = await pathsRes2.json();
-    console.log('[e2e] Round 2 Wild Card path:', {
-      title: payload2.paths[2].title,
-      videoPrompt: payload2.paths[2].videoPrompt,
-    });
-
-    // Confirm Wild Card entered loading state while Main & Alternative kept their clips
-    await page
-      .locator('[data-path-id="wildcard"] [role="status"]')
-      .waitFor({ state: 'visible', timeout: 10000 });
-    const mainSrcAfter = await page
-      .locator('[data-path-id="expected"] video')
-      .getAttribute('src');
-    const altSrcAfter = await page
-      .locator('[data-path-id="alternative"] video')
-      .getAttribute('src');
-    console.log('[e2e] Unchanged clips preserved during Baker load:', {
-      mainPreserved: mainSrcAfter === mainVideoSrc,
-      altPreserved: altSrcAfter === altVideoSrc,
-    });
-
-    // Wait for Baker clip to finish and replace the old Art clip
-    console.log('[e2e] Waiting for Baker Omni clip...');
-    await page
-      .locator('[data-path-id="wildcard"] video')
-      .waitFor({ state: 'visible', timeout: 180000 });
-
-    const bakerVideoSrc = await page
-      .locator('[data-path-id="wildcard"] video')
-      .getAttribute('src');
-    console.log('[e2e] Wild Card clip replaced:', {
-      replaced: bakerVideoSrc !== artVideoSrc,
-      totalVideoRequests: videoRequests.length,
-      lastRequest: {
-        pathId: videoRequests[videoRequests.length - 1]?.pathId,
-        career: videoRequests[videoRequests.length - 1]?.career,
-      },
-    });
-
-    if (bakerVideoSrc === artVideoSrc) {
-      throw new Error('Wild Card video was not replaced when changing Art to Baker!');
+    for (const c of cardsReport) {
+      if (c.overlayChildren !== 0 || c.yearBadges !== 0) {
+        throw new Error(`${c.pathId} still has overlay elements inside .pond-video-frame`);
+      }
+      if (!c.muted || !c.loop || !c.autoplay) {
+        throw new Error(`${c.pathId} missing muted autoplay loop`);
+      }
     }
 
-    console.log('[e2e] Full Art -> Baker live Omni verification PASSED!');
+    console.log('[e2e] All 3 cards confirmed clean playback with zero app overlays!');
   } finally {
     if (browser) await browser.close();
     server.kill('SIGTERM');

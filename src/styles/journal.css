@@ -2626,3 +2626,42 @@ html[data-reduced-motion='true'] .painting-dot-pulse {
   line-height: 1.44;
   color: var(--plum-deep);
 }
+
+
+/* ==========================================================================
+   Synced Year 1 – Year 5 Scene Label Overlay
+   ========================================================================== */
+
+.pond-video-frame {
+  position: relative;
+}
+
+.video-year-badge {
+  position: absolute;
+  top: 0.75rem;
+  left: 0.75rem;
+  z-index: 3;
+  pointer-events: none;
+  padding: 0.3rem 0.85rem;
+  border-radius: 999px;
+  background: rgba(251, 246, 236, 0.92);
+  border: 1.5px solid rgba(78, 63, 92, 0.28);
+  box-shadow: 0 4px 12px rgba(57, 44, 69, 0.18);
+  font-family: var(--font-heading);
+  font-size: 0.98rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--plum-deep);
+  animation: year-label-fade 260ms ease-out both;
+}
+
+@keyframes year-label-fade {
+  0% {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
