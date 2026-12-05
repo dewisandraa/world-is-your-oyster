@@ -85,3 +85,4 @@ npm run test:e2e
 
 Runs automated checks in Chrome across both laptop (`1280×800`) and phone (`390×844`) layouts covering back navigation, refresh recovery (including mid-paint polling), reduced motion, independent video retries, unrated vs `0` ratings, side-by-side comparison, and revisiting a saved first step.
 # world-is-your-oyster
+# world-is-your-oyster
